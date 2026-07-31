@@ -18,7 +18,6 @@ import base64
 import json
 from dotenv import load_dotenv
 
-socket.setdefaulttimeout(2.5)
 import sqlite3
 
 # Load environment variables from .env file
