@@ -1,9 +1,8 @@
 fastapi
-uvicorn
+uvicorn[standard]
 python-multipart
-torch
-torchvision
-ultralytics
-opencv-python-headless
+tensorflow-cpu
+Pillow
 numpy
-pydantic
+requests
+ultralytics
