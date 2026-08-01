@@ -15,20 +15,33 @@ interface ScanResultCardProps {
 // Map class → which bin with color + reason
 const BIN_GUIDE: Record<string, { emoji: string; name: string; color: string; bg: string; reason: string }> = {
   Plastic:   { emoji: '🔵', name: 'Blue Bin (Plastic)',    color: '#3b82f6', bg: 'bg-blue-500/10',    reason: 'Rinse, crush & remove cap. Check triangle #1 or #2.' },
-  Paper:     { emoji: '🟡', name: 'Blue Bin (Paper)',       color: '#f59e0b', bg: 'bg-amber-500/10',   reason: 'Keep dry & grease-free. Flatten large sheets.' },
-  Cardboard: { emoji: '🟫', name: 'Blue Bin (Cardboard)',   color: '#92400e', bg: 'bg-amber-800/10',   reason: 'Flatten completely. Remove any plastic tape first.' },
-  Glass:     { emoji: '🟢', name: 'Green Bin (Glass)',      color: '#10b981', bg: 'bg-emerald-500/10', reason: 'Rinse thoroughly. Remove metal lids separately.' },
-  Metal:     { emoji: '⚪', name: 'Blue Bin (Metal)',        color: '#94a3b8', bg: 'bg-slate-400/10',   reason: 'Rinse & crush cans. Steel and aluminium are infinitely recyclable.' },
-  Trash:     { emoji: '⚫', name: 'Black Bin (General)',    color: '#4b5563', bg: 'bg-gray-600/10',    reason: 'General non-recyclable waste. Do NOT mix with recyclables.' },
-  Organic:   { emoji: '🟩', name: 'Brown Bin (Organic)',    color: '#65a30d', bg: 'bg-lime-600/10',    reason: 'Food waste & plant matter. Goes to compost. Never burn.' },
-  Hazardous: { emoji: '🔴', name: 'Red Bin (Hazardous)',    color: '#ef4444', bg: 'bg-red-500/10',     reason: 'Batteries, chemicals — take to a certified hazardous waste drop-off.' },
+  Paper:     { emoji: '🔵', name: 'Blue Bin (Paper)',      color: '#3b82f6', bg: 'bg-blue-500/10',    reason: 'Keep dry & grease-free. Flatten large sheets.' },
+  Cardboard: { emoji: '🔵', name: 'Blue Bin (Cardboard)',  color: '#3b82f6', bg: 'bg-blue-500/10',    reason: 'Flatten completely. Remove any plastic tape first.' },
+  Glass:     { emoji: '🟢', name: 'Green Bin (Glass)',     color: '#10b981', bg: 'bg-emerald-500/10', reason: 'Rinse thoroughly. Remove metal lids separately.' },
+  Metal:     { emoji: '🔵', name: 'Blue Bin (Metal)',      color: '#3b82f6', bg: 'bg-blue-500/10',    reason: 'Rinse & crush cans. Steel and aluminium are infinitely recyclable.' },
+  Trash:     { emoji: '⚫', name: 'Black Bin (General)',   color: '#4b5563', bg: 'bg-gray-600/10',    reason: 'General non-recyclable waste. Do NOT mix with recyclables.' },
+  Organic:   { emoji: '🟤', name: 'Brown Bin (Organic)',   color: '#92400e', bg: 'bg-amber-800/10',   reason: 'Food waste & plant matter. Goes to compost. Never burn.' },
+  Hazardous: { emoji: '🔴', name: 'Red Bin (Hazardous)',   color: '#ef4444', bg: 'bg-red-500/10',     reason: 'Batteries, chemicals — take to a certified hazardous waste drop-off.' },
+};
+
+// Fallback mapping based on general category if specific item isn't in BIN_GUIDE
+const CATEGORY_GUIDE: Record<string, { emoji: string; name: string; color: string; bg: string; reason: string }> = {
+  recyclable: { emoji: '🔵', name: 'Blue Bin (Recyclable)', color: '#3b82f6', bg: 'bg-blue-500/10', reason: 'Place in the recycling bin. Ensure it is clean.' },
+  general:    { emoji: '⚫', name: 'Black Bin (General)',   color: '#4b5563', bg: 'bg-gray-600/10', reason: 'General non-recyclable waste. Do NOT mix with recyclables.' },
+  organic:    { emoji: '🟤', name: 'Brown Bin (Organic)',   color: '#92400e', bg: 'bg-amber-800/10', reason: 'Food waste & plant matter. Goes to compost.' },
+  hazardous:  { emoji: '🔴', name: 'Red Bin (Hazardous)',   color: '#ef4444', bg: 'bg-red-500/10',  reason: 'Batteries, electronics, chemicals — take to a certified drop-off.' },
+  ewaste:     { emoji: '🟠', name: 'Orange Bin (E-Waste)',  color: '#f97316', bg: 'bg-orange-500/10', reason: 'Electronic waste. Take to a specialized e-waste recycling center.' }
 };
 
 const DEFAULT_BIN = { emoji: '⚫', name: 'General Waste Bin', color: '#4b5563', bg: 'bg-gray-600/10', reason: 'When in doubt, use the general waste bin.' };
 
 export default function ScanResultCard({ label, type, confidence, instruction, binColor, allClasses }: ScanResultCardProps) {
   const normalizedLabel = label.charAt(0).toUpperCase() + label.slice(1).toLowerCase();
-  const bin = BIN_GUIDE[normalizedLabel] || BIN_GUIDE[label] || DEFAULT_BIN;
+  
+  // 1. Try exact label match
+  // 2. Try lowercase category match
+  // 3. Fallback to default
+  const bin = BIN_GUIDE[normalizedLabel] || BIN_GUIDE[label] || CATEGORY_GUIDE[type] || DEFAULT_BIN;
 
   return (
     <motion.div

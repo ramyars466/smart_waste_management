@@ -370,11 +370,11 @@ def get_nearby_bins(lat: float = 12.9716, lng: float = 77.5946):
 def call_gemini_vision(image_bytes: bytes):
     if not GEMINI_API_KEY: raise Exception("No Gemini API Key")
     base64_image = base64.b64encode(image_bytes).decode('utf-8')
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key={GEMINI_API_KEY}"
     prompt = """You are an expert waste segregation AI. Analyze the image and identify the main object.
 Output EXACTLY as a JSON object containing: 
 "class" (string, the name of the object e.g. 'Eyeglasses', 'Banana Peel'), 
-"category" (must be one of: 'recyclable', 'trash', 'organic', 'hazardous'), 
+"category" (must be one of: 'recyclable', 'trash', 'organic', 'hazardous', 'ewaste'), 
 "advice" (string, short advice on disposal),
 "confidence" (number between 0.0 and 1.0)
 Do NOT output any markdown blocks like ```json or anything else. Just the raw JSON object."""
@@ -389,11 +389,11 @@ Do NOT output any markdown blocks like ```json or anything else. Just the raw JS
 def call_gemini_vision_multi(image_bytes: bytes):
     if not GEMINI_API_KEY: raise Exception("No Gemini API Key")
     base64_image = base64.b64encode(image_bytes).decode('utf-8')
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key={GEMINI_API_KEY}"
     prompt = """You are an expert waste segregation AI. Analyze the image and identify up to 5 main waste or everyday objects.
 Output EXACTLY as a JSON array of objects, each containing: 
 "class" (string, the name of the object, e.g. 'Eyeglasses', 'Plastic Bottle'), 
-"category" (must be one of: 'recyclable', 'trash', 'organic', 'hazardous'), 
+"category" (must be one of: 'recyclable', 'trash', 'organic', 'hazardous', 'ewaste'), 
 "advice" (string, short advice on disposal),
 "confidence" (number between 0.0 and 1.0),
 "box_2d" (array of 4 numbers [ymin, xmin, ymax, xmax] as percentages from 0 to 100 representing the bounding box).
@@ -548,6 +548,24 @@ async def predict_multi(image: UploadFile = File(...), user_email: str = Form(No
 
 @app.get("/api/v1/barcode/{barcode_val}")
 def lookup_barcode(barcode_val: str):
+    # Local Override DB for common Indian/Local products missing in OpenFoodFacts
+    LOCAL_BARCODE_DB = {
+        "8901030735103": {
+            "product_name": "Alphonso Mango Ice Cream",
+            "brands": "Kwality Wall's",
+            "packaging": "Cardboard tub, Plastic lid",
+            "ecoscore_grade": "C",
+            "recycling_instructions": "Rinse thoroughly. Place cardboard tub in Paper bin, and plastic lid in Plastic bin.",
+            "categories": "Ice creams, Desserts"
+        }
+    }
+    
+    if barcode_val in LOCAL_BARCODE_DB:
+        data = LOCAL_BARCODE_DB[barcode_val]
+        data["success"] = True
+        data["barcode"] = barcode_val
+        return data
+
     try:
         url = f"https://world.openfoodfacts.org/api/v0/product/{barcode_val}.json"
         headers = {"User-Agent": "SwachhScan-Dashboard/1.0 (wastescanner@example.com)"}
