@@ -691,7 +691,7 @@ def voice_assistant(query: str, lang: str = "en"):
             }
         }
         
-        models_to_try = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-pro"]
+        models_to_try = ["gemini-flash-latest", "gemini-1.5-flash", "gemini-1.5-pro"]
         
         for model in models_to_try:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_API_KEY}"
