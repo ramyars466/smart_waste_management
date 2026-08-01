@@ -9,7 +9,6 @@ import requests
 import time
 import io
 import numpy as np
-import tensorflow as tf
 from PIL import Image
 import requests
 import socket
@@ -79,6 +78,7 @@ def log_scan_to_db(class_name, confidence, category, advice, user_email=None):
 
 # LOAD TFLITE
 try:
+    import tensorflow as tf
     interpreter = tf.lite.Interpreter(model_path="mobilenet_v2_float32.tflite")
     interpreter.allocate_tensors()
     input_details = interpreter.get_input_details()

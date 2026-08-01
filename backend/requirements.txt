@@ -1,8 +1,6 @@
 fastapi
 uvicorn[standard]
 python-multipart
-tensorflow-cpu
 Pillow
 numpy
 requests
-ultralytics
