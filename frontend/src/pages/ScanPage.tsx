@@ -4,6 +4,10 @@ import { Camera, Zap, AlertTriangle, X, Image as ImageIcon } from 'lucide-react'
 import ScanHistory from '@/components/wastewise/ScanHistory';
 import ScanResultCard from '@/components/wastewise/ScanResultCard';
 import { useLang } from '@/lib/LangContext';
+import { useNetworkStatus } from '@/lib/network';
+import { db } from '@/lib/db';
+import { toast } from 'sonner';
+import { initEdgeAI, predictLocal, mapImageNetToWasteCategory } from '@/lib/edgeAI';
 
 // No mock data — all results come from the real backend
 
@@ -24,13 +28,15 @@ export default function ScanPage() {
   const [pendingResult, setPendingResult] = useState<ScanResult | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [isCameraOpen, setIsCameraOpen] = useState(false);
+  const isOnline = useNetworkStatus();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
-  // Clean up camera on unmount
+  // Init edge AI and clean up camera on unmount
   useEffect(() => {
+    initEdgeAI();
     return () => stopCamera();
   }, []);
 
@@ -69,9 +75,51 @@ export default function ScanPage() {
     }
   };
 
+  const runEdgeInference = async (imgSrc: HTMLImageElement | HTMLVideoElement): Promise<boolean> => {
+    try {
+      const preds = await predictLocal(imgSrc);
+      if (preds.length > 0 && preds[0].probability > 0.8) {
+        // High confidence! Skip backend!
+        const mapped = mapImageNetToWasteCategory(preds[0].className);
+        
+        let binColor = 'gray';
+        if (mapped.category === 'recyclable') binColor = 'blue';
+        else if (mapped.category === 'organic') binColor = 'brown';
+        else if (mapped.category === 'hazardous') binColor = 'red';
+        else if (mapped.category === 'ewaste') binColor = 'orange';
+
+        const fakeResult: ScanResult = {
+          label: mapped.label,
+          type: mapped.category as any,
+          confidence: Math.round(preds[0].probability * 100),
+          instruction: mapped.advice,
+          binColor,
+          allClasses: preds.map(p => ({ name: p.className.split(',')[0], value: Math.round(p.probability * 100) }))
+        };
+
+        if (mapped.category === 'hazardous' || mapped.category === 'general') {
+          setPendingResult(fakeResult);
+          setHazardousWarning(true);
+        } else {
+          setResult(fakeResult);
+        }
+        
+        setScanning(false);
+        toast.success("Edge AI Prediction: Zero Latency!");
+        return true;
+      }
+    } catch (e) {
+      console.warn("Edge AI skipped:", e);
+    }
+    return false;
+  };
+
   const captureFrame = async () => {
     if (!videoRef.current) return;
     setScanning(true);
+    
+    // Attempt local Edge AI first
+    const isEdgeSuccess = await runEdgeInference(videoRef.current);
     
     const canvas = document.createElement("canvas");
     canvas.width = videoRef.current.videoWidth;
@@ -87,6 +135,8 @@ export default function ScanPage() {
         
         const file = new File([blob], "webcam_snap.jpg", { type: "image/jpeg" });
         setImagePreview(URL.createObjectURL(file));
+
+        if (isEdgeSuccess) return; // If local Edge AI handled it, do NOT send to backend
 
         const formData = new FormData();
         formData.append("image", file);
@@ -110,19 +160,42 @@ export default function ScanPage() {
     setHazardousWarning(false);
     setScanning(true);
 
-    const formData = new FormData();
-    formData.append("image", file);
-    const currentUser = JSON.parse(localStorage.getItem('swachhscan_user') || '{}');
-    if (currentUser?.email) {
-      formData.append("user_email", currentUser.email);
-    }
+    // Create an invisible Image element to run Edge AI
+    const img = new Image();
+    img.src = url;
+    img.onload = async () => {
+      const isEdgeSuccess = await runEdgeInference(img);
+      if (isEdgeSuccess) return;
 
-    await sendToBackend(formData);
+      const formData = new FormData();
+      formData.append("image", file);
+      const currentUser = JSON.parse(localStorage.getItem('swachhscan_user') || '{}');
+      if (currentUser?.email) {
+        formData.append("user_email", currentUser.email);
+      }
+
+      await sendToBackend(formData);
+    };
   };
 
   const sendToBackend = async (formData: FormData) => {
+    if (!isOnline) {
+      const file = formData.get('image') as File;
+      if (file) {
+        await db.pendingScans.add({
+          imageBlob: file,
+          userEmail: formData.get('user_email') as string || 'anonymous',
+          timestamp: Date.now()
+        });
+        setScanning(false);
+        toast.info("Offline Mode: Scan saved locally. It will be analyzed automatically when you reconnect to the internet.");
+      }
+      return;
+    }
+
     try {
-      const response = await fetch("http://localhost:8000/api/v1/predict", {
+      const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
+      const response = await fetch(`${apiUrl}/api/v1/predict`, {
         method: "POST",
         body: formData,
       });
@@ -179,6 +252,12 @@ export default function ScanPage() {
 
   return (
     <div className="flex flex-col items-center gap-6 pb-24 px-4 pt-2">
+      {!isOnline && (
+        <div className="w-full max-w-sm bg-orange-500/10 border border-orange-500/30 text-orange-400 px-4 py-2 rounded-xl text-sm font-semibold flex items-center justify-center gap-2">
+          <AlertTriangle className="w-4 h-4" />
+          Offline Mode: Scans will be saved locally.
+        </div>
+      )}
       <AnimatePresence>
         {hazardousWarning && (
           <motion.div

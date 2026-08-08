@@ -1,0 +1,22 @@
+# General
+.git
+.gitignore
+.env
+README.md
+
+# Frontend
+frontend/node_modules
+frontend/dist
+frontend/.npm
+frontend/.DS_Store
+
+# Backend
+backend/venv
+backend/__pycache__
+backend/*.pyc
+backend/.pytest_cache
+backend/waste_nexus.db
+
+# Other
+docker-compose.yml
+.dockerignore

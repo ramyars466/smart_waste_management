@@ -1,0 +1,50 @@
+version: '3.8'
+
+services:
+  # High-Speed In-Memory Cache & Pub/Sub
+  redis:
+    image: redis:7-alpine
+    container_name: swachhscan-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    restart: always
+
+  # FastAPI Microservice
+  backend:
+    build: 
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: swachhscan-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - SMTP_SERVER=smtp.gmail.com
+      - SMTP_PORT=587
+      - GMAIL_SENDER=${GMAIL_SENDER}
+      - GMAIL_APP_PASSWORD=${GMAIL_APP_PASSWORD}
+    volumes:
+      # Mount the SQLite database file to persist it outside the container
+      - ./backend/waste_nexus.db:/app/waste_nexus.db
+    depends_on:
+      - redis
+    restart: always
+
+  # React PWA Microservice
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: swachhscan-frontend
+    ports:
+      - "8081:80"
+    depends_on:
+      - backend
+    restart: always
+
+volumes:
+  redis_data:

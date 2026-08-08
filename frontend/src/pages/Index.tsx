@@ -4,6 +4,7 @@ import { Recycle } from 'lucide-react';
 import BottomNav, { type TabId } from '@/components/wastewise/BottomNav';
 import ScanPage from './ScanPage';
 import MapPage from './MapPage';
+import LiveMapPage from './LiveMapPage';
 import DashboardPage from './DashboardPage';
 import RewardsPage from './RewardsPage';
 import SettingsPage from './SettingsPage';
@@ -13,12 +14,14 @@ import VoicePage from './VoicePage';
 import LoginPage from './LoginPage';
 import { LangProvider, useLang } from '@/lib/LangContext';
 import { LangCode } from '@/lib/translations';
+import { useBackgroundSync } from '@/lib/useBackgroundSync';
 
 export type ExtendedTabId = TabId | 'multiscan' | 'barcode' | 'voice';
 
 const pages: Record<ExtendedTabId, React.FC> = {
   scan: ScanPage,
   map: MapPage,
+  live: LiveMapPage,
   dashboard: DashboardPage,
   rewards: RewardsPage,
   settings: SettingsPage,
@@ -119,6 +122,7 @@ function AppContent({ tab, setTab }: { tab: ExtendedTabId; setTab: (t: ExtendedT
 }
 
 export default function Index() {
+  useBackgroundSync();
   const [tab, setTab] = useState<ExtendedTabId>('scan');
   const [user, setUser] = useState<{name: string, email: string} | null>(null);
 

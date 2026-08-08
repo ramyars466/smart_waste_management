@@ -17,12 +17,45 @@ import base64
 import json
 from dotenv import load_dotenv
 
-import sqlite3
+import redis
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Query, BackgroundTasks, WebSocket, WebSocketDisconnect
 
 # Load environment variables from .env file
 load_dotenv()
 
 app = FastAPI(title="SwachhScan API")
+
+# Initialize Redis client (using public Upstash or local)
+try:
+    redis_client = redis.Redis(host='localhost', port=6379, db=0, decode_responses=True)
+    # Test connection
+    redis_client.ping()
+    print("[OK] Connected to Redis Cache")
+except Exception as e:
+    print(f"[WARN] Failed to connect to Redis, running without cache: {e}")
+    redis_client = None
+
+# WebSocket Manager for Live Global Heatmap
+class ConnectionManager:
+    def __init__(self):
+        self.active_connections: list[WebSocket] = []
+
+    async def connect(self, websocket: WebSocket):
+        await websocket.accept()
+        self.active_connections.append(websocket)
+
+    def disconnect(self, websocket: WebSocket):
+        if websocket in self.active_connections:
+            self.active_connections.remove(websocket)
+
+    async def broadcast(self, message: dict):
+        for connection in self.active_connections:
+            try:
+                await connection.send_json(message)
+            except:
+                pass
+
+manager = ConnectionManager()
 
 app.add_middleware(
     CORSMiddleware,
@@ -415,16 +448,26 @@ async def predict_waste(image: UploadFile = File(...), user_email: str = Form(No
         gemini_res = call_gemini_vision(content)
         latency = int((time.time() - start_time) * 1000)
         log_scan_to_db(gemini_res["class"].capitalize(), float(gemini_res["confidence"]), gemini_res["category"], gemini_res["advice"], user_email)
+        scan_data = {
+            "class": gemini_res["class"].capitalize(), 
+            "confidence": float(gemini_res["confidence"]), 
+            "category": gemini_res["category"],
+            "advice": gemini_res["advice"],
+            "box": [10, 10, 80, 80]
+        }
+        
+        await manager.broadcast({
+            "type": "NEW_SCAN",
+            "data": scan_data,
+            "timestamp": time.time()
+        })
+        if redis_client:
+            redis_client.incr("global_scans_count")
+
         return {
             "success": True,
             "latency_ms": latency,
-            "detections": [{
-                "class": gemini_res["class"].capitalize(), 
-                "confidence": float(gemini_res["confidence"]), 
-                "category": gemini_res["category"],
-                "advice": gemini_res["advice"],
-                "box": [10, 10, 80, 80]
-            }]
+            "detections": [scan_data]
         }
     except Exception as gemini_e:
         print(f"Gemini Vision failed, falling back to TFLite: {gemini_e}")
@@ -449,16 +492,26 @@ async def predict_waste(image: UploadFile = File(...), user_email: str = Form(No
         
         log_scan_to_db(predicted_class.capitalize(), confidence, rule['category'], rule['advice'], user_email)
         
+        scan_data = {
+            "class": predicted_class.capitalize(),
+            "confidence": confidence,
+            "category": SEGREGATION_RULES.get(predicted_class, {}).get("category", "general"),
+            "advice": SEGREGATION_RULES.get(predicted_class, {}).get("advice", "Dispose responsibly."),
+            "box": [10, 10, 80, 80]
+        }
+        
+        await manager.broadcast({
+            "type": "NEW_SCAN",
+            "data": scan_data,
+            "timestamp": time.time()
+        })
+        if redis_client:
+            redis_client.incr("global_scans_count")
+
         return {
             "success": True,
             "latency_ms": latency,
-            "detections": [{
-                "class": predicted_class.capitalize(), 
-                "confidence": confidence, 
-                "category": rule['category'],
-                "advice": rule['advice'],
-                "box": [10, 10, 80, 80]
-            }]
+            "detections": [scan_data]
         }
     except Exception as e:
         return {"success": False, "error": str(e)}
@@ -719,3 +772,11 @@ def voice_assistant(query: str, lang: str = "en"):
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
+@app.websocket("/ws/live-scans")
+async def websocket_endpoint(websocket: WebSocket):
+    await manager.connect(websocket)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        manager.disconnect(websocket)

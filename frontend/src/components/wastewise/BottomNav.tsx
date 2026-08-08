@@ -1,12 +1,13 @@
 import { motion } from 'framer-motion';
-import { Camera, Map, BarChart3, Gift, Settings } from 'lucide-react';
+import { Camera, Map, BarChart3, Gift, Settings, Globe } from 'lucide-react';
 import { useLang } from '@/lib/LangContext';
 
-export type TabId = 'scan' | 'map' | 'dashboard' | 'rewards' | 'settings';
+export type TabId = 'scan' | 'map' | 'live' | 'dashboard' | 'rewards' | 'settings';
 
 const TAB_KEYS: { id: TabId; key: string; icon: typeof Camera }[] = [
   { id: 'scan',      key: 'scan',      icon: Camera },
   { id: 'map',       key: 'map',       icon: Map },
+  { id: 'live',      key: 'live',      icon: Globe },
   { id: 'dashboard', key: 'dashboard', icon: BarChart3 },
   { id: 'rewards',   key: 'rewards',   icon: Gift },
   { id: 'settings',  key: 'settings',  icon: Settings },
